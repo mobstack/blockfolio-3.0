@@ -190,6 +190,8 @@ class AudioEngine {
     this.tone(1250, 0.035, 0.05, 'square', 0.7);
     this.noiseHit(3000, 1.2, 0.03, 0.15);
   }
+  
+  tick() {}
  
 
   place() {
