@@ -14,7 +14,7 @@ const U = 2;
 const T = PPB / 16; // canvas px per block-texel
 
 const INK = '#2d1c0c';
-const INK_SOFT = '#6a4f2f';
+const INK_SOFT = '#5a3f22';
 
 export function plankBg(ctx: CanvasRenderingContext2D, w: number, h: number, tex: TexName = 'oak_planks') {
   ctx.imageSmoothingEnabled = false;
@@ -76,7 +76,7 @@ export function drawAbout(ctx: CanvasRenderingContext2D, w: number, h: number) {
 
 /* ---------------- Small label signs ---------------- */
 export function drawLabel(ctx: CanvasRenderingContext2D, w: number, h: number, title: string, sub?: string) {
-  plankBg(ctx, w, h, 'birch_planks');
+  plankBg(ctx, w, h); // same oak planks as the About sign
   if (sub) {
     drawText(ctx, title, w / 2, h / 2 - LINE * U + 2 * U, { scale: U, color: INK, align: 'center' });
     drawText(ctx, ellipsize(sub, w - 16 * U, U), w / 2, h / 2 + 1 * U, { scale: U, color: INK_SOFT, align: 'center' });
@@ -105,17 +105,17 @@ export function drawFrameBack(ctx: CanvasRenderingContext2D, w: number, h: numbe
 
 /* ---------------- Discord ---------------- */
 const STATUS: Record<Presence['status'], { label: string; color: string }> = {
-  online: { label: 'Online', color: '#3fae3a' },
-  idle: { label: 'Idle', color: '#e3a417' },
-  dnd: { label: 'Do not disturb', color: '#d63a33' },
-  offline: { label: 'Offline', color: '#7d7d7d' },
+  online: { label: 'Online', color: '#23781f' },
+  idle: { label: 'Idle', color: '#a86f00' },
+  dnd: { label: 'Do not disturb', color: '#a3201b' },
+  offline: { label: 'Offline', color: '#4f4f4f' },
 };
 
 export function drawDiscord(ctx: CanvasRenderingContext2D, w: number, h: number, p: Presence, avatar: HTMLImageElement | null) {
-  plankBg(ctx, w, h, 'birch_planks');
+  plankBg(ctx, w, h); // same oak planks as the About sign
   const pad = 14 * U;
   drawText(ctx, 'DISCORD', pad, pad - 2 * U, { scale: U, color: INK_SOFT });
-  if (p.source === 'demo') drawText(ctx, 'demo', w - pad, pad - 2 * U, { scale: U, color: '#9a7d4a', align: 'right' });
+  if (p.source === 'demo') drawText(ctx, 'demo', w - pad, pad - 2 * U, { scale: U, color: '#6b4c26', align: 'right' });
 
   const ay = pad + LINE * U + 4 * U;
   const as = 40 * U;
@@ -135,7 +135,7 @@ export function drawDiscord(ctx: CanvasRenderingContext2D, w: number, h: number,
   const tx = pad + as + 12 * U;
   const tw = w - tx - pad;
   if (p.source === 'connecting') {
-    drawText(ctx, 'Connecting…', tx, ay + 4 * U, { scale: U, color: INK });
+    drawText(ctx, 'Connecting...', tx, ay + 4 * U, { scale: U, color: INK });
     return;
   }
   drawText(ctx, ellipsize(p.displayName || 'Unknown', tw, U), tx, ay + 1 * U, { scale: U, color: INK });
@@ -146,18 +146,18 @@ export function drawDiscord(ctx: CanvasRenderingContext2D, w: number, h: number,
   let y = ay + as + 12 * U;
   const lineW = w - pad * 2;
   if (p.customStatus) {
-    for (const l of wrap(`“${p.customStatus}”`, lineW, U, 2)) {
+    for (const l of wrap(`"${p.customStatus}"`, lineW, U, 2)) {
       drawText(ctx, l, pad, y, { scale: U, color: INK });
       y += LINE * U;
     }
     y += 4 * U;
   }
   if (p.activity) {
-    drawText(ctx, ellipsize(`${p.activity.verb} ${p.activity.name}`, lineW, U), pad, y, { scale: U, color: '#3d5f2a' });
+    drawText(ctx, ellipsize(`${p.activity.verb} ${p.activity.name}`, lineW, U), pad, y, { scale: U, color: '#2a4a18' });
     y += LINE * U;
     if (p.activity.detail && y + LINE * U < h - 6 * U) drawText(ctx, ellipsize(p.activity.detail, lineW, U), pad, y, { scale: U, color: INK_SOFT });
   } else if (!p.customStatus) {
-    drawText(ctx, p.status === 'offline' ? 'Away from the keyboard.' : 'Just hanging out.', pad, y, { scale: U, color: INK_SOFT });
+    drawText(ctx, p.status === 'offline' ? '' : '', pad, y, { scale: U, color: INK_SOFT });
   }
 }
 
@@ -168,11 +168,11 @@ const fmt = (ms: number) => {
 };
 
 export function drawSpotify(ctx: CanvasRenderingContext2D, w: number, h: number, p: Presence, art: HTMLImageElement | null, now: number) {
-  plankBg(ctx, w, h, 'birch_planks');
+  plankBg(ctx, w, h); // same oak planks as the About sign
   const pad = 14 * U;
   drawText(ctx, 'SPOTIFY', pad, pad - 2 * U, { scale: U, color: INK_SOFT });
   const s = p.spotify;
-  if (p.source === 'demo') drawText(ctx, 'demo', w - pad, pad - 2 * U, { scale: U, color: '#9a7d4a', align: 'right' });
+  if (p.source === 'demo') drawText(ctx, 'demo', w - pad, pad - 2 * U, { scale: U, color: '#6b4c26', align: 'right' });
 
   const ay = pad + LINE * U + 4 * U;
   const as = 52 * U;
@@ -208,7 +208,7 @@ export function drawSpotify(ctx: CanvasRenderingContext2D, w: number, h: number,
     drawText(ctx, l, tx, y, { scale: U, color: INK });
     y += LINE * U;
   }
-  drawText(ctx, ellipsize(s.artist, tw, U), tx, y, { scale: U, color: '#3d5f2a' });
+  drawText(ctx, ellipsize(s.artist, tw, U), tx, y, { scale: U, color: '#2a4a18' });
   y += LINE * U;
   if (y + LINE * U <= ay + as + 4 * U) drawText(ctx, ellipsize(s.album, tw, U), tx, y, { scale: U, color: INK_SOFT });
 
@@ -237,7 +237,7 @@ export function drawSpotify(ctx: CanvasRenderingContext2D, w: number, h: number,
 
 /* ---------------- Guestbook board ---------------- */
 export function drawGuestbook(ctx: CanvasRenderingContext2D, w: number, h: number, entries: GuestEntry[], mode: 'supabase' | 'local') {
-  plankBg(ctx, w, h, 'birch_planks');
+  plankBg(ctx, w, h); // same oak planks as the About sign
   const pad = 16 * U;
   drawText(ctx, 'Guestbook', pad, pad - 4 * U, { scale: U * 2, color: INK });
   drawText(ctx, mode === 'local' ? 'local demo' : `${entries.length >= 50 ? '50+' : entries.length} notes`, w - pad, pad + 4 * U, {
@@ -267,11 +267,12 @@ export function drawGuestbook(ctx: CanvasRenderingContext2D, w: number, h: numbe
 }
 
 export function drawButtonSign(ctx: CanvasRenderingContext2D, w: number, h: number, label: string) {
-  plankBg(ctx, w, h, 'birch_planks');
+  plankBg(ctx, w, h); // same oak planks as the About sign
   const iw = 16 * U;
   const tw = measure(label, U);
-  const total = iw + 6 * U + tw;
+  const withIcon = iw + 6 * U + tw <= w - 16 * U; // drop the quill icon if the text needs the room
+  const total = withIcon ? iw + 6 * U + tw : tw;
   const x = (w - total) / 2;
-  icon(ctx, 'quill', x, (h - iw) / 2, iw);
-  drawText(ctx, label, x + iw + 6 * U, (h - LINE * U) / 2 + U, { scale: U, color: INK });
+  if (withIcon) icon(ctx, 'quill', x, (h - iw) / 2, iw);
+  drawText(ctx, label, withIcon ? x + iw + 6 * U : x, (h - LINE * U) / 2 + U, { scale: U, color: INK });
 }

@@ -17,6 +17,19 @@ const fmt = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+/** Credits + the "not official" notice Mojang asks fan projects to show. */
+export function Credits({ light = false }: { light?: boolean }) {
+  const color = light ? '#d8d8d8' : '#5a5a5a';
+  return (
+    <div style={{ fontSize: 15, lineHeight: 1.5, color, marginTop: 16, userSelect: 'text' }}>
+      <div></div>
+      <div></div>
+      <div></div>
+      <div></div>
+    </div>
+  );
+}
+
 /** Accessible 2D fallback: used on request, on small screens, and when WebGL is unavailable. */
 export function SimpleView({ bg, canClose }: { bg: string; canClose: boolean }) {
   const p = useStore((s) => s.presence);
@@ -103,6 +116,10 @@ export function SimpleView({ bg, canClose }: { bg: string; canClose: boolean }) 
           <GuestbookList />
           <GuestbookForm />
         </section>
+
+        <footer style={{ textShadow: '2px 2px 0 #222' }}>
+          <Credits light />
+        </footer>
       </div>
     </motion.div>
   );

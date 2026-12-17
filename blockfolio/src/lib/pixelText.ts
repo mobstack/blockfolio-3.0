@@ -1,6 +1,12 @@
-
-export const FONT = '"Pixelify Sans", ui-monospace, monospace';
-const NATIVE = 16;
+/**
+ * Crisp pixel text for canvas textures. Glyphs are rendered at the font's native
+ * pixel grid, alpha-thresholded to hard 1-bit edges, then upscaled with
+ * nearest-neighbour — so signs read like real in-game sign text, not blurry web text.
+ */
+// Minecraft font (Jacob Debono, public domain) — drawn on a 10px grid, used at 2× so every font pixel
+// is exactly 2 canvas pixels. Pixelify Sans covers letters it lacks (á, ž, ľ…).
+export const FONT = '"Minecraft", "Pixelify Sans", ui-monospace, monospace';
+const NATIVE = 20;
 
 const cache = new Map<string, HTMLCanvasElement>();
 const measureCtx = document.createElement('canvas').getContext('2d')!;
@@ -35,7 +41,7 @@ export function measure(text: string, scale: number): number {
 }
 
 export interface TextOpts {
-  scale: number; 
+  scale: number; // canvas pixels per font pixel (integer for crispness)
   color: string;
   shadow?: string | false;
   align?: 'left' | 'center' | 'right';
@@ -55,7 +61,7 @@ export function drawText(ctx: CanvasRenderingContext2D, text: string, x: number,
   return w;
 }
 
-
+/** Greedy word wrap; long words are hard-split. */
 export function wrap(text: string, maxWidth: number, scale: number, maxLines = 99): string[] {
   const words = text.replace(/\s+/g, ' ').trim().split(' ');
   const lines: string[] = [];
@@ -77,8 +83,8 @@ export function wrap(text: string, maxWidth: number, scale: number, maxLines = 9
   if (lines.length > maxLines) {
     const cut = lines.slice(0, maxLines);
     let last = cut[maxLines - 1];
-    while (last.length && measure(last + '…', scale) > maxWidth) last = last.slice(0, -1);
-    cut[maxLines - 1] = last + '…';
+    while (last.length && measure(last + '...', scale) > maxWidth) last = last.slice(0, -1);
+    cut[maxLines - 1] = last + '...';
     return cut;
   }
   return lines;
@@ -88,4 +94,4 @@ export function ellipsize(text: string, maxWidth: number, scale: number) {
   return wrap(text, maxWidth, scale, 1)[0] ?? '';
 }
 
-export const LINE = NATIVE * 1.25;
+export const LINE = NATIVE * 1.1;
