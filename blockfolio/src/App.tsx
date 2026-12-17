@@ -53,7 +53,11 @@ export default function App() {
     (async () => {
       s.setProgress(0.03, 'Loading font');
       try {
-        await Promise.race([document.fonts.load('16px "Pixelify Sans"'), new Promise((r) => setTimeout(r, 2500))]);
+        // wait for the Minecraft font (and the pixel font that covers č, š, ž, ľ…) before painting signs
+        await Promise.race([
+          document.fonts.load('20px "Minecraft"').then(() => document.fonts.load('20px "Pixelify Sans"', 'čšžľťďňýáéí')),
+          new Promise((r) => setTimeout(r, 2500)),
+        ]);
       } catch {
         /* fall back to the monospace stack */
       }
