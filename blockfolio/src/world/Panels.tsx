@@ -8,6 +8,7 @@ import { audio } from '../lib/audio';
 import { iconCanvas, type IconName } from '../lib/icons';
 import { FACING } from './layout';
 import { registerNightGlow } from './Environment';
+import { ViewsSign } from './ViewsSign';
 import {
   PPB, drawAbout, drawButtonSign, drawDiscord, drawFrameBack, drawGuestbook, drawLabel, drawSpotify,
 } from './panelArt';
@@ -372,7 +373,10 @@ function GuestbookBoard() {
           }}
         >
           <Board size={[2.4, 0.5]} tex={btn} depth={0.08} />
-        </Interactive>
+                  </Interactive>
+      </group>
+            <group position={[2.2, 1.4, 0]}>
+        <ViewsSign />
       </group>
     </group>
   );
