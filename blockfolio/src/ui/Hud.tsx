@@ -178,7 +178,7 @@ export function Hud() {
   const gui = useStore((s) => s.gui);
   const clock = useStore((s) => s.clock);
   const night = useStore((s) => s.night);
-  const [hint, setHint] = useState(true);
+  const [hint, setHint] = useState(false);
   const touch = useMemo(() => matchMedia('(pointer: coarse)').matches, []);
 
   useEffect(() => {
