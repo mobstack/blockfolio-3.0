@@ -175,54 +175,95 @@ function SunAndMoon() {
 
 const CELL = 5;
 const GRID = 36;
+const CLOUD_H = 1.6;
+
+/**
+ * Clouds are meshed like the island: neighbouring cells merge into one solid shape and only the
+ * outside faces are kept. A depth pre-pass then makes each cloud read as one piece instead of
+ * see-through stacked boxes.
+ */
+function cloudGeometry(): THREE.BufferGeometry {
+  const r = rng(4242);
+  const L = 9, lat = Array.from({ length: L * L }, () => r());
+  const at = (x: number, y: number) => {
+    const fx = (x / GRID) * (L - 1), fy = (y / GRID) * (L - 1);
+    const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+    const g = (a: number, b: number) => lat[Math.min(L - 1, b) * L + Math.min(L - 1, a)];
+    const s = (t: number) => t * t * (3 - 2 * t);
+    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(g(ix, iy), g(ix + 1, iy), s(tx)), THREE.MathUtils.lerp(g(ix, iy + 1), g(ix + 1, iy + 1), s(tx)), s(ty));
+  };
+  const base = new Uint8Array(GRID * GRID);
+  for (let x = 0; x < GRID; x++) for (let z = 0; z < GRID; z++) base[z * GRID + x] = at(x, z) + r() * 0.12 > 0.66 ? 1 : 0;
+  // two copies side by side so the field can scroll forever; columns wrap seamlessly
+  const W = GRID * 2;
+  const filled = (x: number, z: number) => x >= 0 && x < W && z >= 0 && z < GRID && base[z * GRID + (x % GRID)] === 1;
+
+  const pos: number[] = [], col: number[] = [], idx: number[] = [];
+  const quad = (a: number[], b: number[], c: number[], d: number[], shade: number) => {
+    const n = pos.length / 3;
+    pos.push(...a, ...b, ...c, ...d);
+    for (let i = 0; i < 4; i++) col.push(shade, shade, shade);
+    idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  };
+  const y0 = -CLOUD_H / 2, y1 = CLOUD_H / 2;
+  for (let x = 0; x < W; x++)
+    for (let z = 0; z < GRID; z++) {
+      if (!filled(x, z)) continue;
+      const x0 = (x - GRID / 2) * CELL - CELL / 2, x1 = x0 + CELL;
+      const z0 = (z - GRID / 2) * CELL - CELL / 2, z1 = z0 + CELL;
+      // block-game style face shading: bright top, darker sides, darkest underside
+      quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], 1.0); // top
+      quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], 0.72); // bottom
+      if (!filled(x + 1, z)) quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 0.9);
+      if (!filled(x - 1, z)) quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], 0.9);
+      if (!filled(x, z + 1)) quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], 0.82);
+      if (!filled(x, z - 1)) quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], 0.82);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
 function Clouds() {
   const ref = useRef<THREE.Group>(null);
-  const { mesh, mat } = useMemo(() => {
-    const r = rng(4242);
-    const L = 9, lat = Array.from({ length: L * L }, () => r());
-    const at = (x: number, y: number) => {
-      const fx = (x / GRID) * (L - 1), fy = (y / GRID) * (L - 1);
-      const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
-      const g = (a: number, b: number) => lat[Math.min(L - 1, b) * L + Math.min(L - 1, a)];
-      const s = (t: number) => t * t * (3 - 2 * t);
-      return THREE.MathUtils.lerp(THREE.MathUtils.lerp(g(ix, iy), g(ix + 1, iy), s(tx)), THREE.MathUtils.lerp(g(ix, iy + 1), g(ix + 1, iy + 1), s(tx)), s(ty));
-    };
-    const cells: [number, number][] = [];
-    for (let x = 0; x < GRID; x++) for (let z = 0; z < GRID; z++) if (at(x, z) + r() * 0.12 > 0.66) cells.push([x, z]);
-    const geo = new THREE.BoxGeometry(CELL, 1.6, CELL);
-    const material = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: live.cloud, emissiveIntensity: 0.55, transparent: true, opacity: 0.82 });
-    const m = new THREE.InstancedMesh(geo, material, cells.length * 2);
-    const tmp = new THREE.Object3D();
-    let i = 0;
-    for (const copy of [0, 1])
-      for (const [x, z] of cells) {
-        tmp.position.set((x - GRID / 2) * CELL + copy * GRID * CELL, 0, (z - GRID / 2) * CELL);
-        tmp.updateMatrix();
-        m.setMatrixAt(i++, tmp.matrix);
-      }
-    m.frustumCulled = false;
-    return { mesh: m, mat: material };
-  }, []);
+  const { geo, depthMat, mat } = useMemo(
+    () => ({
+      geo: cloudGeometry(),
+      // pass 1: write depth only, so pass 2 draws just the nearest surface of each cloud
+      depthMat: new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }),
+      mat: new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, depthFunc: THREE.LessEqualDepth, side: THREE.DoubleSide }),
+    }),
+    [],
+  );
   useFrame((_, dt) => {
     if (!ref.current) return;
     ref.current.position.x -= dt * 0.7;
     if (ref.current.position.x < -GRID * CELL) ref.current.position.x += GRID * CELL;
     const n = Math.max(0, nightState.value);
-    mat.opacity = 0.82 - n * 0.3;
-    mat.color.setScalar(1 - n * 0.75);
+    mat.opacity = 0.85 - n * 0.3;
+    mat.color.copy(live.cloud).multiplyScalar(1.08);
   });
   return (
     <group ref={ref} position={[0, 26, 0]}>
-      <primitive object={mesh} />
+      <mesh geometry={geo} material={depthMat} renderOrder={1} frustumCulled={false} />
+      <mesh geometry={geo} material={mat} renderOrder={2} frustumCulled={false} />
     </group>
   );
 }
 
-/** Warm lights next to glowstone; nearly off by day, glowing at night. */
+/**
+ * Warm lights next to glowstone: one light right in front of each glowstone block
+ * (block centre + half a block outward), nearly off by day, glowing at night.
+ */
 const LAMPS: { pos: [number, number, number]; day: number; night: number; dist: number }[] = [
-  { pos: [-9.5, 4.4, 1], day: 6, night: 14, dist: 8 }, // guestbook pavilion
-  { pos: [1.5, 6.6, -9.4], day: 0, night: 16, dist: 10 }, // presence wall lamps
-  { pos: [8.6, 6.2, 0.5], day: 0, night: 14, dist: 9 }, // links wall lamps
+  { pos: [-9.5, 4.4, 1], day: 6, night: 14, dist: 8 }, // guestbook pavilion (two glowstones in the roof)
+  { pos: [-2.5, 7.5, -8.6], day: 0, night: 9, dist: 7 }, // presence wall, left glowstone
+  { pos: [6.5, 7.5, -8.6], day: 0, night: 9, dist: 7 }, // presence wall, right glowstone
+  { pos: [8.6, 6.5, -2.5], day: 0, night: 8, dist: 7 }, // links wall, one glowstone
+  { pos: [8.6, 6.5, 3.5], day: 0, night: 8, dist: 7 }, // links wall, other glowstone
   { pos: [-2.5, 3.6, 8.2], day: 0, night: 10, dist: 7 }, // lamp post by the about sign
 ];
 

@@ -5,6 +5,7 @@ import { getTexture, rng } from '../lib/textures';
 import { useStore, type Vec3 } from '../lib/store';
 import { nightState } from '../lib/nightCycle';
 import { audio } from '../lib/audio';
+import { CampfireParticles, campfireBurst } from './CampfireParticles';
 
 /** Centre of the plaza. */
 export const CAMPFIRE: Vec3 = [0.5, 1, 0.5];
@@ -139,7 +140,7 @@ export function Campfire() {
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     if (e.delta > 6 || useStore.getState().phase !== 'entered') return;
-    useStore.getState().burst({ at: [CAMPFIRE[0], CAMPFIRE[1] + 0.5, CAMPFIRE[2]], colors: ['#ffd34d', '#ef6a10', '#ff9a3c', '#fff2a8'], count: 24, up: 3.2, kind: 'spark' });
+    campfireBurst(14); // pack's lava-spark sprites pop out of the fire
     audio.crackle(true);
   };
 
@@ -161,6 +162,7 @@ export function Campfire() {
         </mesh>
       ))}
       <pointLight ref={light} position={[0, 0.8, 0]} color="#ff9a3c" intensity={3} distance={11} decay={2} />
+      <CampfireParticles />
     </group>
   );
 }

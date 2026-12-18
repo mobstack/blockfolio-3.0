@@ -101,7 +101,7 @@ export function LoadingScreen({ progress, label, ready, map, bg, onEnter, leavin
               Enter world
             </button>
             <div className="sub">
-              {matchMedia('(pointer: coarse)').matches ? 'Drag to look around, pinch to zoom.' : 'Drag to look around, scroll to zoom.'} Soft ambient sound plays inside; you can mute it anytime.
+              {matchMedia('(pointer: coarse)').matches ? '' : ''} 
             </div>
           </motion.div>
         ) : (

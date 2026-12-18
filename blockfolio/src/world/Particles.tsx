@@ -2,8 +2,6 @@ import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useStore } from '../lib/store';
-import { CAMPFIRE } from './Campfire';
-import { nightState } from '../lib/nightCycle';
 
 const MAX = 420;
 
@@ -34,12 +32,12 @@ class Pool {
   }
 }
 
-/** Block-break style cube particles, falling leaves, and campfire smoke + glowing embers. */
+/** Block-break style cube particles and falling leaves. (Campfire smoke + sparks live in CampfireParticles.) */
 export function Particles() {
   // lit particles (bursts, leaves, smoke) react to day/night; embers glow on their own
   const lit = useMemo(() => new Pool(new THREE.MeshLambertMaterial({ emissive: '#ffffff', emissiveIntensity: 0.15 })), []);
   const glow = useMemo(() => new Pool(new THREE.MeshBasicMaterial({ toneMapped: false })), []);
-  const clocks = useRef({ leaf: 0, smoke: 0, ember: 0 });
+  const clocks = useRef({ leaf: 0 });
   const tmp = useMemo(() => new THREE.Object3D(), []);
 
   const spawn = (p: P, color: string) => (p.kind === 'spark' ? glow : lit).spawn(p, color);
@@ -73,35 +71,6 @@ export function Particles() {
       spawn(
         { x: t[0] + (Math.random() - 0.5) * 4, y: t[1], z: t[2] + (Math.random() - 0.5) * 4, vx: 0.3, vy: -0.35, vz: 0.1, life: 6, size: 0.07, spin: 1.5, kind: 'leaf' },
         Math.random() < 0.5 ? '#4b8f35' : '#3f7d2a',
-      );
-    }
-
-    // campfire smoke
-    c.smoke -= dt;
-    if (c.smoke < 0) {
-      c.smoke = 0.22 + Math.random() * 0.25;
-      const g = Math.round((0.45 + Math.random() * 0.2) * 255);
-      spawn(
-        {
-          x: CAMPFIRE[0] + (Math.random() - 0.5) * 0.3, y: CAMPFIRE[1] + 0.75, z: CAMPFIRE[2] + (Math.random() - 0.5) * 0.3,
-          vx: 0.08 + Math.random() * 0.1, vy: 0.55 + Math.random() * 0.3, vz: (Math.random() - 0.5) * 0.1,
-          life: 3 + Math.random() * 1.5, size: 0.11 + Math.random() * 0.06, spin: 0.6, kind: 'smoke',
-        },
-        `rgb(${g},${g},${g})`,
-      );
-    }
-
-    // embers drift up — more of them at night
-    c.ember -= dt * (0.3 + Math.max(0, nightState.value));
-    if (c.ember < 0) {
-      c.ember = 0.35 + Math.random() * 0.6;
-      spawn(
-        {
-          x: CAMPFIRE[0] + (Math.random() - 0.5) * 0.4, y: CAMPFIRE[1] + 0.4, z: CAMPFIRE[2] + (Math.random() - 0.5) * 0.4,
-          vx: (Math.random() - 0.5) * 0.4, vy: 1.4 + Math.random() * 0.8, vz: (Math.random() - 0.5) * 0.4,
-          life: 1 + Math.random() * 0.8, size: 0.03 + Math.random() * 0.02, spin: 3, kind: 'spark',
-        },
-        Math.random() < 0.5 ? '#ffb43a' : '#ff7a1a',
       );
     }
 

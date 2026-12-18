@@ -148,14 +148,39 @@ function Board({ size, tex, depth = 0.09 }: { size: [number, number]; tex: THREE
 /* ------------------------------------------------------------------ */
 /* SOUTH — About sign                                                   */
 
+/**
+ * Sign post texture: a 4×14 px strip of the oak planks texture, so the post matches the board
+ * and its pixels are the same size as everything else (1 px = 1/16 block).
+ */
+function useSignPostTexture() {
+  return useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 14;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    const planks = getTexture('oak_planks').image as HTMLCanvasElement; // already the pack's planks if present
+    const k = planks.width / 16;
+    ctx.drawImage(planks, 5 * k, 0, 4 * k, 14 * k, 0, 0, 4, 14);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    return t;
+  }, []);
+}
+
 function AboutSign() {
   const W = 4, H = 2.4;
   const tex = useBoardTexture(W, H, drawAbout, []);
-  const post = useMemo(() => new THREE.MeshLambertMaterial({ map: getTexture('oak_log') }), []);
+  const postTex = useSignPostTexture();
+  const post = useMemo(() => new THREE.MeshLambertMaterial({ map: postTex }), [postTex]);
   return (
     <group position={[0.5, 0, 7.55]} rotation-y={FACING.south}>
-      <mesh position={[0, 1.4, -0.02]} material={post} castShadow receiveShadow>
-        <boxGeometry args={[0.18, 0.8, 0.18]} />
+      {/* one post in the middle, like a block-game sign: 4×14 px stick at real pixel size (1 px = 1/16 block) */}
+      <mesh position={[0, 1 + 0.875 / 2, -0.085]} material={post} castShadow receiveShadow>
+        <boxGeometry args={[0.25, 0.875, 0.25]} />
       </mesh>
       <group position={[0, 2.85, 0]}>
         <Interactive
