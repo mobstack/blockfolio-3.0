@@ -22,7 +22,7 @@ import { useStore } from '../lib/store';
 import { slovakiaClock } from '../lib/nightCycle';
 import { rng } from '../lib/textures';
 
-export const CAT_NAME = 'Island cat';
+export const CAT_NAME = 'Milo';
 const MEOW_URL = `${import.meta.env.BASE_URL}sounds/cat-meow.mp3`;
 const TEX = `${import.meta.env.BASE_URL}textures/`;
 const SPEED = 0.85; // blocks per second
@@ -492,7 +492,7 @@ export function Cat() {
     const s = st.current;
     return s.mode === 'nap' || s.mode === 'toNap'
       ? { title: CAT_NAME, lines: [{ text: s.until && s.until !== 'whenever' ? `Napping until ${s.until}` : 'Napping', tone: 'gray' as const }, { text: 'Shh…', tone: 'gold' as const }] }
-      : { title: CAT_NAME, lines: [{ text: 'Wanders the island', tone: 'gray' as const }, { text: 'Click to pet', tone: 'gold' as const }] };
+      : { title: CAT_NAME, lines: [{ text: '', tone: 'gray' as const }, { text: 'Click to pet', tone: 'gold' as const }] };
   };
   const over = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
