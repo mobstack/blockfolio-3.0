@@ -8,6 +8,7 @@ import { Panels } from './Panels';
 import { Particles } from './Particles';
 import { CameraRig } from './CameraRig';
 import { Campfire } from './Campfire';
+import { Cat } from './Cat';
 import { useStore } from '../lib/store';
 
 /** The island is static, so the shadow map is rendered a few times and then frozen (big GPU win). */
@@ -67,6 +68,7 @@ export default function Scene({ onReady }: { onReady: () => void }) {
       <Island />
       <Panels />
       <Campfire />
+      <Cat />
       <Particles />
       <CameraRig />
       <ShadowFreeze />
