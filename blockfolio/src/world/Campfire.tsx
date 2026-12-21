@@ -5,6 +5,7 @@ import { getTexture, rng } from '../lib/textures';
 import { useStore, type Vec3 } from '../lib/store';
 import { nightState } from '../lib/nightCycle';
 import { audio } from '../lib/audio';
+import { weatherState, fireIsOut } from '../lib/weather';
 import { CampfireParticles, campfireBurst } from './CampfireParticles';
 
 /** Centre of the plaza. */
@@ -96,7 +97,8 @@ const LOGS: [Vec3, Vec3][] = [
 export function Campfire() {
   const fire = useFireTexture();
   const light = useRef<THREE.PointLight>(null);
-  const flame = useRef<THREE.MeshBasicMaterial>(null);
+  const flames = useRef<THREE.Mesh[]>([]);
+  const ash = useRef<THREE.MeshLambertMaterial>(null);
   const frame = useRef(0);
   const acc = useRef(0);
 
@@ -123,14 +125,30 @@ export function Campfire() {
     const n = Math.max(0, nightState.value);
     const t = state.clock.elapsedTime;
     const flicker = 0.82 + Math.sin(t * 11.3) * 0.07 + Math.sin(t * 17.9 + 1.3) * 0.06 + Math.sin(t * 5.1) * 0.05;
-    if (light.current) light.current.intensity = THREE.MathUtils.lerp(3, 26, n) * flicker;
-    logMat.emissiveIntensity = THREE.MathUtils.lerp(0.1, 0.35, n) * flicker;
+    // rain slowly puts the fire out; when it stops, it slowly comes back
+    const want = fireIsOut() ? 0 : 1;
+    weatherState.fire += THREE.MathUtils.clamp(want - weatherState.fire, -dt * 0.25, dt * 0.12);
+    const f = weatherState.fire;
+    // flames shrink down into the logs, then disappear
+    for (const m of flames.current) {
+      if (!m) continue;
+      m.visible = f > 0.03;
+      m.scale.set(1, Math.max(0.05, f), 1);
+      m.position.y = 0.06 + 0.5 * Math.max(0.05, f);
+    }
+    if (light.current) light.current.intensity = THREE.MathUtils.lerp(3, 26, n) * flicker * f;
+    logMat.emissiveIntensity = THREE.MathUtils.lerp(0.1, 0.35, n) * flicker * f;
+    if (ash.current) ash.current.emissiveIntensity = 0.55 * f;
   });
 
   const over = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
     if (useStore.getState().phase !== 'entered') return;
-    useStore.getState().setHover({ title: 'Campfire', lines: [{ text: 'Warm and crackling', tone: 'gray' }, { text: 'Click to stoke it', tone: 'gold' }] });
+    useStore.getState().setHover(
+      weatherState.fire < 0.5
+        ? { title: 'Campfire', lines: [{ text: 'Soaked by the rain', tone: 'gray' }, { text: '', tone: 'gold' }] }
+        : { title: 'Campfire', lines: [{ text: 'Warm and crackling', tone: 'gray' }, { text: 'Click to stoke it', tone: 'gold' }] },
+    );
     document.body.style.cursor = 'pointer';
   };
   const out = () => {
@@ -140,6 +158,7 @@ export function Campfire() {
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     if (e.delta > 6 || useStore.getState().phase !== 'entered') return;
+    if (weatherState.fire < 0.5) return; // a wet fire can't be stoked
     campfireBurst(14); // pack's lava-spark sprites pop out of the fire
     audio.crackle(true);
   };
@@ -152,13 +171,13 @@ export function Campfire() {
       {/* glowing ash bed */}
       <mesh position={[0, 0.03, 0]} receiveShadow>
         <boxGeometry args={[0.375, 0.0625, 1]} />
-        <meshLambertMaterial color="#3a2a1e" emissive="#ff5a00" emissiveIntensity={0.55} />
+        <meshLambertMaterial ref={ash} color="#3a2a1e" emissive="#ff5a00" emissiveIntensity={0.55} />
       </mesh>
       {/* crossed flame quads */}
-      {[Math.PI / 4, -Math.PI / 4].map((r) => (
-        <mesh key={r} position={[0, 0.56, 0]} rotation-y={r}>
+      {[Math.PI / 4, -Math.PI / 4].map((r, i) => (
+        <mesh key={r} ref={(m) => void (m && (flames.current[i] = m))} position={[0, 0.56, 0]} rotation-y={r}>
           <planeGeometry args={[1, 1]} />
-          <meshBasicMaterial ref={flame} map={fire.t} transparent alphaTest={0.1} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial map={fire.t} transparent alphaTest={0.1} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
         </mesh>
       ))}
       <pointLight ref={light} position={[0, 0.8, 0]} color="#ff9a3c" intensity={3} distance={11} decay={2} />

@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { rng } from '../lib/textures';
 import { useStore } from '../lib/store';
 import { nightState } from '../lib/nightCycle';
+import { weatherState } from '../lib/weather';
 
 export const SUN_DIR = new THREE.Vector3(0.52, 0.74, 0.42).normalize();
 export const MOON_DIR = new THREE.Vector3(-0.42, 0.78, -0.46).normalize();
@@ -13,6 +14,9 @@ const C = (h: string) => new THREE.Color(h);
 const DAY = { top: C('#79a6ff'), horizon: C('#c9dcff'), below: C('#9fbbea'), hemiSky: C('#cfe0ff'), hemiGround: C('#6b5a43'), sun: C('#ffe8c9'), cloud: C('#e8eefc') };
 const NIGHT = { top: C('#070b22'), horizon: C('#1a2348'), below: C('#0d1230'), hemiSky: C('#41508c'), hemiGround: C('#1b1612'), sun: C('#a9bcff'), cloud: C('#3b4468') };
 const DUSK_GLOW = C('#f08c5a');
+// overcast sky while it rains / snows (day → night)
+const OVERCAST_DAY = C('#a7adb7');
+const OVERCAST_NIGHT = C('#14171f');
 
 /** Materials whose glow should change with night (boards, glowstone…). */
 const nightMats: { mat: THREE.MeshLambertMaterial; day: number; night: number }[] = [];
@@ -34,14 +38,22 @@ function NightDriver() {
     const d = target - nightState.value;
     nightState.value += Math.sign(d) * Math.min(Math.abs(d), dt * 0.35);
     const n = nightState.value;
-    if (Math.abs(n - lastApplied.current) < 0.002) return;
-    lastApplied.current = n;
+    const w = weatherState.kind === 'clear' ? 0 : weatherState.value * (weatherState.kind === 'snow' ? 0.6 : 0.8);
+    const key = n + w * 10;
+    if (Math.abs(key - lastApplied.current) < 0.002) return;
+    lastApplied.current = key;
 
     const dusk = 1 - Math.abs(2 * n - 1); // peaks at 0.5
     live.top.copy(DAY.top).lerp(NIGHT.top, n);
     live.horizon.copy(DAY.horizon).lerp(NIGHT.horizon, n).lerp(DUSK_GLOW, dusk * 0.45);
     live.below.copy(DAY.below).lerp(NIGHT.below, n);
     live.cloud.copy(DAY.cloud).lerp(NIGHT.cloud, n);
+    // grey, overcast sky when it rains or snows
+    const grey = OVERCAST_DAY.clone().lerp(OVERCAST_NIGHT, n);
+    live.top.lerp(grey, w);
+    live.horizon.lerp(grey, w);
+    live.below.lerp(grey, w * 0.8);
+    live.cloud.lerp(grey, w * 0.6);
     if (scene.fog instanceof THREE.Fog) scene.fog.color.copy(live.horizon);
     if (scene.background instanceof THREE.Color) scene.background.copy(live.horizon);
     for (const m of nightMats) m.mat.emissiveIntensity = THREE.MathUtils.lerp(m.day, m.night, n);
@@ -141,7 +153,8 @@ function SunAndMoon() {
       g.position.copy(camera.position).addScaledVector(dir, 220);
       g.lookAt(camera.position);
       g.visible = vis > 0.02;
-      mats.forEach((m, i) => (m.opacity = vis * (i === 0 ? 0.22 : 1)));
+      const clouded = 1 - (weatherState.kind === 'clear' ? 0 : weatherState.value) * 0.9;
+      mats.forEach((m, i) => (m.opacity = vis * clouded * (i === 0 ? 0.22 : 1)));
     }
   });
   const reg = (arr: React.MutableRefObject<THREE.MeshBasicMaterial[]>, i: number) => (m: THREE.MeshBasicMaterial | null) => {
@@ -243,7 +256,7 @@ function Clouds() {
     ref.current.position.x -= dt * 0.7;
     if (ref.current.position.x < -GRID * CELL) ref.current.position.x += GRID * CELL;
     const n = Math.max(0, nightState.value);
-    mat.opacity = 0.85 - n * 0.3;
+    mat.opacity = Math.min(0.97, 0.85 - n * 0.3 + (weatherState.kind === 'clear' ? 0 : weatherState.value) * 0.12);
     mat.color.copy(live.cloud).multiplyScalar(1.08);
   });
   return (
@@ -291,6 +304,8 @@ function Lights() {
     l.position.copy(dir).multiplyScalar(34);
     l.color.copy(DAY.sun).lerp(NIGHT.sun, n);
     l.intensity = n < 0.5 ? THREE.MathUtils.lerp(2.3, 0.2, n * 2) : THREE.MathUtils.lerp(0.2, 0.7, (n - 0.5) * 2);
+    const wx = weatherState.kind === 'clear' ? 0 : weatherState.value;
+    l.intensity *= 1 - wx * 0.6; // clouds block the direct sun
     h.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, n);
     h.groundColor.copy(DAY.hemiGround).lerp(NIGHT.hemiGround, n);
     h.intensity = THREE.MathUtils.lerp(1.35, 0.55, n);

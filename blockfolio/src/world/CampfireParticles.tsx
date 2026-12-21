@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { rng } from '../lib/textures';
 import { nightState } from '../lib/nightCycle';
+import { weatherState } from '../lib/weather';
 
 const SMOKE_FRAMES = 12;
 const MAX_SMOKE = 80;
@@ -193,18 +194,21 @@ export function CampfireParticles() {
     const c = clocks.current;
     c.smoke -= dt;
     if (c.smoke < 0) {
-      c.smoke = 0.35 + Math.random() * 0.4;
+      // a fire being rained out steams a lot; a fully dead one only smokes a little now and then
+      const f = weatherState.fire;
+      c.smoke = f > 0.95 ? 0.35 + Math.random() * 0.4 : f > 0.05 ? 0.15 + Math.random() * 0.15 : 1.5 + Math.random() * 2.5;
       smoke.spawn({
         x: (Math.random() - 0.5) * 0.4, y: 0.6, z: (Math.random() - 0.5) * 0.4,
         vx: 0.05 + Math.random() * 0.08, vy: 1.1 + Math.random() * 0.5, vz: (Math.random() - 0.5) * 0.08,
         age: 0, life: 7 + Math.random() * 3, size: 1.0 + Math.random() * 0.6, frame: Math.floor(Math.random() * SMOKE_FRAMES),
       });
     }
-    c.spark -= dt * (0.4 + n);
+    c.spark -= dt * (0.4 + n) * (weatherState.fire > 0.6 ? 1 : 0); // no sparks from a wet fire
     if (c.spark < 0) {
       c.spark = 0.8 + Math.random() * 1.6;
       spawnSpark(false);
     }
+    if (weatherState.fire < 0.5) sparkRequests.count = 0;
     while (sparkRequests.count > 0) {
       sparkRequests.count--;
       spawnSpark(true);

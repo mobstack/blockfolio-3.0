@@ -4,6 +4,8 @@
  *  - wanders to random spots on the grass, finding a path around walls, trees, the pond and the fire
  *  - sometimes stops, sits, looks around and swishes its tail
  *  - click it: pixel hearts + a meow (public/sounds/cat-meow.mp3 if present, otherwise a synth "mrrp")
+ *  - click it while it naps: a purr (public/sounds/cat-purr.mp3 if present, otherwise a synth purr)
+ *  - right-click it: it sits down and stays put; right-click again to let it wander
  *  - naps for 1 hour, 2–3 times a day, at times picked from the date (Slovakia time), so every
  *    visitor sees the same nap schedule. While napping it curls up by the campfire with floating Zs.
  *
@@ -11,11 +13,13 @@
  *  - CAT_NAME below
  *  - coat / face: repaint the pixel maps below, or drop your own PNGs into public/textures/
  *    as cat_coat.png (16×16, tiled over body, legs and tail) and cat_face.png (8×7, the face)
+ *  - hearts: public/textures/heart.png (any small pixel heart) replaces the built-in one
+ *  - sounds are 3D: quieter and more muffled the farther the camera is from Milo
  *  - preview naps with ?cat=sleep (or ?cat=awake)
  */
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { buildIsland } from './build';
 import { B } from './voxels';
 import { useStore } from '../lib/store';
@@ -24,6 +28,7 @@ import { rng } from '../lib/textures';
 
 export const CAT_NAME = 'Milo';
 const MEOW_URL = `${import.meta.env.BASE_URL}sounds/cat-meow.mp3`;
+const PURR_URL = `${import.meta.env.BASE_URL}sounds/cat-purr.mp3`;
 const TEX = `${import.meta.env.BASE_URL}textures/`;
 const SPEED = 0.85; // blocks per second
 const NAP_MINUTES = 60;
@@ -177,71 +182,160 @@ function napState(): { asleep: boolean; until: string } {
 /* ------------------------------------------------------------------ */
 /* Sounds                                                              */
 
+/*
+ * Sounds come from where Milo is: a 3D "panner" makes them quieter the farther the camera is,
+ * slightly muffled with distance (like air does), and coming from the left / right speaker
+ * depending on where he is on screen. The listener follows the camera every frame.
+ */
 let ctx: AudioContext | null = null;
-function synth(kind: 'mrrp' | 'purr') {
+function audioCtx() {
   try {
     ctx ??= new AudioContext();
-    const t = ctx.currentTime;
-    const g = ctx.createGain();
-    g.connect(ctx.destination);
-    if (kind === 'mrrp') {
-      const o = ctx.createOscillator();
-      const f = ctx.createBiquadFilter();
-      o.type = 'sawtooth';
-      f.type = 'lowpass';
-      f.frequency.value = 1800;
-      o.frequency.setValueAtTime(520, t);
-      o.frequency.linearRampToValueAtTime(880, t + 0.12);
-      o.frequency.linearRampToValueAtTime(600, t + 0.35);
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(0.08, t + 0.04);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-      o.connect(f).connect(g);
-      o.start(t);
-      o.stop(t + 0.42);
-    } else {
-      const o = ctx.createOscillator();
-      const lfo = ctx.createOscillator();
-      const lg = ctx.createGain();
-      o.type = 'triangle';
-      o.frequency.value = 52;
-      lfo.frequency.value = 24;
-      lg.gain.value = 0.05;
-      lfo.connect(lg).connect(g.gain);
-      g.gain.setValueAtTime(0.05, t);
-      g.gain.linearRampToValueAtTime(0, t + 1.4);
-      o.connect(g);
-      o.start(t);
-      lfo.start(t);
-      o.stop(t + 1.5);
-      lfo.stop(t + 1.5);
-    }
+    if (ctx.state === 'suspended') void ctx.resume();
+    return ctx;
   } catch {
-    /* audio unavailable */
+    return null;
   }
 }
-let meowFile: HTMLAudioElement | null | undefined;
-function meow() {
-  if (useStore.getState().muted) return;
-  if (meowFile === undefined) {
-    meowFile = new Audio(MEOW_URL);
-    meowFile.onerror = () => (meowFile = null);
+
+/** Update where the "ears" are (called every frame with the camera). */
+export function updateListener(cam: THREE.Camera) {
+  if (!ctx) return;
+  const l = ctx.listener;
+  const p = cam.position;
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+  const u = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+  if (l.positionX) {
+    const t = ctx.currentTime;
+    l.positionX.setTargetAtTime(p.x, t, 0.05);
+    l.positionY.setTargetAtTime(p.y, t, 0.05);
+    l.positionZ.setTargetAtTime(p.z, t, 0.05);
+    l.forwardX.setTargetAtTime(f.x, t, 0.05);
+    l.forwardY.setTargetAtTime(f.y, t, 0.05);
+    l.forwardZ.setTargetAtTime(f.z, t, 0.05);
+    l.upX.setTargetAtTime(u.x, t, 0.05);
+    l.upY.setTargetAtTime(u.y, t, 0.05);
+    l.upZ.setTargetAtTime(u.z, t, 0.05);
+  } else {
+    // older browsers
+    (l as unknown as { setPosition: (x: number, y: number, z: number) => void }).setPosition(p.x, p.y, p.z);
+    (l as unknown as { setOrientation: (...a: number[]) => void }).setOrientation(f.x, f.y, f.z, u.x, u.y, u.z);
   }
-  if (meowFile) {
-    meowFile.currentTime = 0;
-    meowFile.volume = 0.55;
-    meowFile.play().catch(() => synth('mrrp'));
-  } else synth('mrrp');
+}
+
+/** A sound output placed in the world at `at`: distance fade + muffling + left/right. */
+function spatialOut(c: AudioContext, at: THREE.Vector3, listenerPos: THREE.Vector3): AudioNode {
+  const panner = c.createPanner();
+  panner.panningModel = 'HRTF';
+  panner.distanceModel = 'inverse';
+  panner.refDistance = 2.5; // full volume within ~2.5 blocks
+  panner.rolloffFactor = 1.4; // how fast it fades with distance
+  panner.maxDistance = 80;
+  if (panner.positionX) {
+    panner.positionX.value = at.x;
+    panner.positionY.value = at.y;
+    panner.positionZ.value = at.z;
+  } else (panner as unknown as { setPosition: (x: number, y: number, z: number) => void }).setPosition(at.x, at.y, at.z);
+  // air absorption: farther away → fewer high frequencies
+  const d = at.distanceTo(listenerPos);
+  const muffle = c.createBiquadFilter();
+  muffle.type = 'lowpass';
+  muffle.frequency.value = THREE.MathUtils.clamp(18000 / (1 + d * 0.18), 1800, 18000);
+  muffle.connect(panner).connect(c.destination);
+  return muffle;
+}
+
+function synth(kind: 'mrrp' | 'purr', out: AudioNode) {
+  const c = out.context as AudioContext;
+  const t = c.currentTime;
+  const g = c.createGain();
+  g.connect(out);
+  if (kind === 'mrrp') {
+    const o = c.createOscillator();
+    const f = c.createBiquadFilter();
+    o.type = 'sawtooth';
+    f.type = 'lowpass';
+    f.frequency.value = 1800;
+    o.frequency.setValueAtTime(520, t);
+    o.frequency.linearRampToValueAtTime(880, t + 0.12);
+    o.frequency.linearRampToValueAtTime(600, t + 0.35);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.2, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    o.connect(f).connect(g);
+    o.start(t);
+    o.stop(t + 0.42);
+  } else {
+    // soft fallback purr (only used if public/sounds/cat-purr.mp3 is missing)
+    const len = Math.floor(c.sampleRate * 2);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const tt = i / c.sampleRate;
+      last = last * 0.97 + (Math.random() * 2 - 1) * 0.03;
+      d[i] = last * 6 * (0.6 + 0.4 * Math.sin(2 * Math.PI * 26 * tt)) * Math.sin(Math.PI * ((tt % 1) / 1));
+    }
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    g.gain.value = 0.7;
+    src.connect(g);
+    src.start(t);
+  }
+}
+
+/** Decoded sound files from public/sounds (null = missing → synth fallback). */
+const buffers = new Map<string, Promise<AudioBuffer | null>>();
+function loadBuffer(c: AudioContext, url: string) {
+  if (!buffers.has(url))
+    buffers.set(
+      url,
+      fetch(url)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+        .then((ab) => c.decodeAudioData(ab))
+        .catch(() => null),
+    );
+  return buffers.get(url)!;
+}
+
+function playAt(url: string, volume: number, fallback: 'mrrp' | 'purr', at: THREE.Vector3, listenerPos: THREE.Vector3) {
+  if (useStore.getState().muted) return;
+  const c = audioCtx();
+  if (!c) return;
+  const out = spatialOut(c, at, listenerPos);
+  void loadBuffer(c, url).then((buf) => {
+    if (!buf) return synth(fallback, out);
+    const src = c.createBufferSource();
+    const g = c.createGain();
+    src.buffer = buf;
+    g.gain.value = volume;
+    src.connect(g).connect(out);
+    src.start();
+  });
 }
 
 /* ------------------------------------------------------------------ */
 /* Floating pixel sprites (hearts when petted, Zs when napping)        */
 
+/** Like paintMap, but '.' stays transparent. */
 function spriteCanvas(rows: string[], key: Record<string, string>) {
-  return pixelTex(paintMap(rows, key));
+  const c = document.createElement('canvas');
+  c.width = rows[0].length;
+  c.height = rows.length;
+  const g = c.getContext('2d')!;
+  rows.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (!key[ch]) return;
+      g.fillStyle = key[ch];
+      g.fillRect(x, y, 1, 1);
+    }),
+  );
+  return pixelTex(c);
 }
-const HEART = ['.rr.rr.', 'rRRrrrr', 'rRrrrrr', '.rrrrr.', '..rrr..', '...r...'];
-const ZED = ['zzzzz', '...z.', '..z..', '.z...', 'zzzzz'];
+// built-in heart, used only if public/textures/heart.png is missing
+const HEART = ['.KK.KK.', 'KrrKrrK', 'KrWrrrK', 'KrrrrrK', '.KrrrK.', '..KrK..', '...K...'];
+// pixel "Z" with a dark outline and a little shading
+const ZED = ['KKKKKKK', 'KWWWWSK', 'KKKKWSK', '..KWSK.', '.KWSK..', 'KWSKKKK', 'KWWWWSK', 'KKKKKKK'];
 
 interface Floaty { sprite: THREE.Sprite; age: number; life: number; vx: number; vz: number }
 
@@ -258,6 +352,12 @@ export function Cat() {
   const legs = useRef<(THREE.Group | null)[]>([]);
   const shadow = useRef<THREE.Mesh>(null);
 
+  // floating sprites
+  const sprites = useMemo(() => {
+    const heart = spriteCanvas(HEART, { K: '#1a0c0c', r: '#d01414', W: '#ffffff' });
+    const zed = spriteCanvas(ZED, { K: '#1c2340', W: '#ffffff', S: '#b9c6ea' });
+    return { heart, zed, list: [] as Floaty[], group: new THREE.Group() };
+  }, []);
   // materials
   const mats = useMemo(() => {
     const coatTex = pixelTex(paintMap(COAT, COAT_KEY), true);
@@ -274,6 +374,10 @@ export function Cat() {
 
   // optional PNG overrides for the coat / face
   useEffect(() => {
+    loadOverride('heart.png', (img) => {
+      sprites.heart.image = img;
+      sprites.heart.needsUpdate = true;
+    });
     loadOverride('cat_coat.png', (img) => {
       mats.coatTex.image = img;
       mats.coatTex.needsUpdate = true;
@@ -282,7 +386,7 @@ export function Cat() {
       mats.awake.image = img;
       mats.awake.needsUpdate = true;
     });
-  }, [mats]);
+  }, [mats, sprites]);
 
   // geometry (blocks; 32 texels per block so the coat pixels are half a block-texel)
   // slim and long: the head is about the same size as the body's cross-section
@@ -301,16 +405,10 @@ export function Cat() {
   const bodyMats = [mats.coat, mats.coat, mats.coat, mats.belly, mats.coat, mats.coat];
   const headMats = [mats.coat, mats.coat, mats.coat, mats.belly, mats.coat, mats.coat];
 
-  // floating sprites
-  const sprites = useMemo(() => {
-    const heart = spriteCanvas(HEART, { r: '#e8344a', R: '#ff8fa0' });
-    const zed = spriteCanvas(ZED, { z: '#ffffff' });
-    return { heart, zed, list: [] as Floaty[], group: new THREE.Group() };
-  }, []);
   const spawn = (kind: 'heart' | 'zed', at: THREE.Vector3) => {
     const m = new THREE.SpriteMaterial({ map: kind === 'heart' ? sprites.heart : sprites.zed, transparent: true, depthWrite: false });
     const s = new THREE.Sprite(m);
-    s.scale.setScalar(kind === 'heart' ? 0.16 : 0.13);
+    s.scale.setScalar(kind === 'heart' ? 0.17 : 0.15);
     s.position.copy(at);
     sprites.group.add(s);
     sprites.list.push({ sprite: s, age: 0, life: kind === 'heart' ? 1.4 : 2.6, vx: (Math.random() - 0.5) * 0.3, vz: (Math.random() - 0.5) * 0.3 });
@@ -331,6 +429,7 @@ export function Cat() {
     napCheck: 0,
     asleep: false,
     until: '',
+    stay: false, // right-click: sit and stay
   });
 
   // spawn on a random walkable cell
@@ -369,11 +468,15 @@ export function Cat() {
   };
 
   const tmpV = useMemo(() => new THREE.Vector3(), []);
+  const { camera } = useThree();
+  const soundAt = () => root.current!.localToWorld(new THREE.Vector3(0, 0.35, 0.4));
+  const legPos: [number, number, number][] = [[0.07, 0, 0.22], [-0.07, 0, 0.22], [0.07, 0, -0.22], [-0.07, 0, -0.22]];
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const s = st.current;
     if (!root.current) return;
+    updateListener(camera);
 
     // nap schedule (checked every few seconds)
     s.napCheck -= dt;
@@ -383,6 +486,7 @@ export function Cat() {
       s.until = n.until;
       if (n.asleep && !s.asleep) {
         s.asleep = true;
+        s.stay = false;
         s.mode = goTo(napSpot) ? 'toNap' : 'nap';
       } else if (!n.asleep && s.asleep) {
         s.asleep = false;
@@ -416,7 +520,7 @@ export function Cat() {
       }
     } else if (s.mode === 'idle' || s.mode === 'sit') {
       s.timer -= dt;
-      if (s.timer <= 0 && !s.asleep) {
+      if (s.timer <= 0 && !s.asleep && !s.stay) {
         s.mode = pickWander() ? 'walk' : 'idle';
         s.timer = 2;
       }
@@ -440,13 +544,24 @@ export function Cat() {
       bodyPivot.current.rotation.x = -s.pose * 0.45;
       bodyPivot.current.rotation.z = s.napPose * 0.18; // curled slightly onto its side
     }
-    // legs: swing while walking, tuck when napping
-    legs.current.forEach((l, i) => {
-      if (!l) return;
-      const sw = walking ? Math.sin(s.phase + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.6 : 0;
-      l.rotation.x = sw;
-      l.scale.y = THREE.MathUtils.lerp(1, 0.15, s.napPose);
-    });
+    // legs: hang from the body's underside wherever it is (so they stay attached when it sits),
+    // reach down to the ground, and swing while walking
+    if (bodyPivot.current) {
+      const th = bodyPivot.current.rotation.x;
+      const by = bodyPivot.current.position.y;
+      legs.current.forEach((l, i) => {
+        if (!l) return;
+        const [lx, , lz] = legPos[i];
+        // attach point = body underside (y = -0.1) at the leg's z, rotated with the body
+        const ay = by + -0.1 * Math.cos(th) - lz * Math.sin(th);
+        const az = -0.1 * Math.sin(th) + lz * Math.cos(th);
+        l.position.set(lx, ay, az);
+        l.scale.y = Math.max(0.1, ay / 0.16);
+        const back = i >= 2;
+        const sw = walking ? Math.sin(s.phase + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.6 : 0;
+        l.rotation.x = sw + (back ? s.pose * 0.5 : 0); // back legs tuck forward when sitting
+      });
+    }
     // head: look around when idle, tuck down when napping
     if (head.current) {
       if (s.mode === 'idle' || s.mode === 'sit') s.lookYaw = Math.sin(t * 0.7 + s.pos.x) * 0.5;
@@ -492,7 +607,14 @@ export function Cat() {
     const s = st.current;
     return s.mode === 'nap' || s.mode === 'toNap'
       ? { title: CAT_NAME, lines: [{ text: s.until && s.until !== 'whenever' ? `Napping until ${s.until}` : 'Napping', tone: 'gray' as const }, { text: 'Shh…', tone: 'gold' as const }] }
-      : { title: CAT_NAME, lines: [{ text: '', tone: 'gray' as const }, { text: 'Click to pet', tone: 'gold' as const }] };
+      : {
+          title: CAT_NAME,
+          lines: [
+            { text: s.stay ? 'Sitting and staying' : 'Wanders the island', tone: 'gray' as const },
+            { text: 'Click to pet', tone: 'gold' as const },
+            { text: s.stay ? 'Right-click to let him move' : 'Right-click to make him sit', tone: 'gold' as const },
+          ],
+        };
   };
   const over = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
@@ -509,12 +631,12 @@ export function Cat() {
     if (e.delta > 6 || useStore.getState().phase !== 'entered' || !root.current) return;
     const s = st.current;
     if (s.mode === 'nap' || s.mode === 'toNap') {
-      if (!useStore.getState().muted) synth('purr');
+      playAt(PURR_URL, 0.9, 'purr', soundAt(), camera.position);
       root.current.localToWorld(tmpV.set(0, 0.45, 0.25));
       spawn('zed', tmpV);
       return;
     }
-    meow();
+    playAt(MEOW_URL, 0.8, 'mrrp', soundAt(), camera.position);
     for (let i = 0; i < 4; i++) {
       root.current.localToWorld(tmpV.set((Math.random() - 0.5) * 0.3, 0.55 + i * 0.05, 0.25));
       spawn('heart', tmpV);
@@ -524,8 +646,19 @@ export function Cat() {
     s.mode = 'sit';
     s.timer = 3 + Math.random() * 3;
   };
-
-  const legPos: [number, number, number][] = [[0.07, 0, 0.22], [-0.07, 0, 0.22], [0.07, 0, -0.22], [-0.07, 0, -0.22]];
+  // right-click: sit and stay / stand up again (like telling a pet to sit)
+  const rightClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    e.nativeEvent.preventDefault();
+    if (useStore.getState().phase !== 'entered') return;
+    const s = st.current;
+    if (s.mode === 'nap' || s.mode === 'toNap') return;
+    s.stay = !s.stay;
+    s.path = [];
+    s.mode = s.stay ? 'sit' : 'idle';
+    s.timer = s.stay ? 1e9 : 0.8;
+    useStore.getState().setHover(tooltip());
+  };
 
   return (
     <>
@@ -534,7 +667,7 @@ export function Cat() {
         <planeGeometry args={[0.34, 0.74]} />
         <meshBasicMaterial color="#000000" transparent opacity={0.22} depthWrite={false} />
       </mesh>
-      <group ref={root} onPointerOver={over} onPointerOut={out} onClick={click}>
+      <group ref={root} onPointerOver={over} onPointerOut={out} onClick={click} onContextMenu={rightClick}>
         <group ref={bodyPivot} position={[0, 0.26, 0]}>
           <mesh geometry={geo.body} material={bodyMats} />
           <group ref={head} position={[0, 0.08, 0.4]}>

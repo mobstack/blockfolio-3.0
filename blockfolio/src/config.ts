@@ -9,8 +9,8 @@ export const config = {
   /** 2–4 short sentences. Shown on the wooden sign at the front of the island. */
   about: [
     "Hi, I'm mob,",
-    'a developer & programmer from Bratislava, Slovakia. I like making programs and websites like this one.',
-    'Leave a note in the guestbook. I read every one.',
+    'a developer & programmer from Slovakia. I like making programs and websites like this one.',
+    'Leave a note in the guestbook. I read every one. Don\'t forget to greet Milo :3',
   ],
 
   discordId: (env.VITE_DISCORD_ID as string | undefined)?.trim() || '',
